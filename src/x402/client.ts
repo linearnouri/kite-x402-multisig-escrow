@@ -56,9 +56,45 @@ export class X402PaymentHandler {
    * Verifies receipt authenticity on payee side
    */
   public verifyReceipt(receipt: X402Receipt, req: X402PaymentRequirement): boolean {
+    if (!receipt || !req) return false;
+    if (!receipt.payee || !req.payee) return false;
+    if (typeof req.amount !== "bigint") return false;
+    if (!Number.isFinite(req.expiry)) return false;
     if (receipt.payee.toLowerCase() !== req.payee.toLowerCase()) return false;
     if (receipt.amount < req.amount) return false;
     if (Date.now() > req.expiry) return false;
     return Boolean(receipt.signature && receipt.signature.length > 0);
+  }
+}
+
+// Edge-case assertions for verifyReceipt guards (run in test harness)
+export function assertVerifyReceiptEdgeCases(): void {
+  const handler = new X402PaymentHandler("test-key", "0xPayer");
+  const baseReq: X402PaymentRequirement = {
+    scheme: "x402",
+    chainId: 2368,
+    network: "kite-testnet",
+    payee: "0xPayee",
+    amount: 100n,
+    tokenAddress: "0xToken",
+    nonce: "n1",
+    expiry: Date.now() + 60_000,
+  };
+  const validReceipt = handler.generateReceipt(baseReq);
+
+  if (!handler.verifyReceipt(validReceipt, baseReq)) {
+    throw new Error("expected valid receipt to verify");
+  }
+  if (handler.verifyReceipt(validReceipt, { ...baseReq, payee: "0xOther" })) {
+    throw new Error("expected payee mismatch to fail");
+  }
+  if (handler.verifyReceipt(validReceipt, { ...baseReq, amount: 101n })) {
+    throw new Error("expected underpayment to fail");
+  }
+  if (handler.verifyReceipt(validReceipt, { ...baseReq, expiry: Date.now() - 1 })) {
+    throw new Error("expected expired challenge to fail");
+  }
+  if (handler.verifyReceipt(validReceipt, { ...baseReq, expiry: Number.NaN })) {
+    throw new Error("expected NaN expiry to fail");
   }
 }
