@@ -21,8 +21,28 @@ export class X402MultisigEscrow {
   }
 
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new TypeError("[X402MultisigEscrow] processOperation requires a non-null object payload");
+    }
+
+    if (receipt !== undefined && (receipt === null || typeof receipt !== "object")) {
+      throw new TypeError("[X402MultisigEscrow] receipt must be an object when provided");
+    }
+
+    let payloadStr: string;
+    try {
+      payloadStr = JSON.stringify(payload);
+    } catch (err) {
+      throw new TypeError(
+        `[X402MultisigEscrow] payload is not serializable: ${(err as Error).message}`
+      );
+    }
+
+    if (typeof payloadStr !== "string") {
+      throw new TypeError("[X402MultisigEscrow] payload could not be serialized to JSON");
+    }
+
     const id = `op_${crypto.randomBytes(8).toString("hex")}`;
-    const payloadStr = JSON.stringify(payload);
     const digest = crypto.createHash("sha256").update(payloadStr).digest("hex");
 
     const record: ExecutionRecord = {
@@ -38,6 +58,9 @@ export class X402MultisigEscrow {
   }
 
   public getRecord(id: string): ExecutionRecord | undefined {
+    if (typeof id !== "string" || id.length === 0) {
+      return undefined;
+    }
     return this.records.get(id);
   }
 
