@@ -21,11 +21,14 @@ export class X402MultisigEscrow {
   }
 
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
-    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    if (payload === null || payload === undefined || typeof payload !== "object" || Array.isArray(payload)) {
       throw new TypeError("[X402MultisigEscrow] processOperation requires a non-null object payload");
     }
 
-    if (receipt !== undefined && (receipt === null || typeof receipt !== "object")) {
+    if (
+      receipt !== undefined &&
+      (receipt === null || typeof receipt !== "object" || Array.isArray(receipt))
+    ) {
       throw new TypeError("[X402MultisigEscrow] receipt must be an object when provided");
     }
 
