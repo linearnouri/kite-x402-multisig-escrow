@@ -5,21 +5,51 @@ import { X402PaymentHandler } from "../x402/client";
 /**
  * X402MultisigEscrow
  * Time-Locked Milestone Payment Escrow & Multi-Party Dispute Resolver for AI Workers
+ *
+ * Coordinates escrow operations for an AI agent on the Kite Network (chainId: 2368).
+ * Each processed operation is stored in-memory as an {@link ExecutionRecord} keyed by a
+ * generated operation id, with a SHA-256 digest of the serialized payload and a status
+ * derived from whether an {@link X402Receipt} was supplied.
  */
 export class X402MultisigEscrow {
   private readonly config: AgentConfig;
   private readonly records: Map<string, ExecutionRecord> = new Map();
   private readonly paymentHandler: X402PaymentHandler;
 
+  /**
+   * Create a new escrow engine bound to an agent configuration.
+   *
+   * @param config - Agent configuration, including the agent id and account address.
+   * @param privateKey - Private key used to construct the underlying {@link X402PaymentHandler}.
+   */
   constructor(config: AgentConfig, privateKey: string) {
     this.config = config;
     this.paymentHandler = new X402PaymentHandler(privateKey, config.accountAddress);
   }
 
+  /**
+   * Log initialization of the escrow engine for the configured agent.
+   *
+   * This method performs no state mutation and is safe to call multiple times.
+   */
   public initialize(): void {
     console.log(`[X402MultisigEscrow] Initialized for agent ${this.config.agentId} on Kite Network (chainId: 2368)`);
   }
 
+  /**
+   * Process an operation payload and persist the resulting execution record.
+   *
+   * The payload is serialized to JSON and hashed with SHA-256 to produce a stable
+   * `payloadDigest`. A random operation id (`op_<hex>`) is generated and used to store
+   * the record. If a receipt is provided, the record status is `VERIFIED`; otherwise it
+   * is `PENDING`.
+   *
+   * @param payload - Non-null, non-array object describing the operation. Must be JSON-serializable.
+   * @param receipt - Optional x402 receipt; when present the record is marked `VERIFIED`.
+   * @returns The newly created {@link ExecutionRecord}.
+   * @throws {TypeError} If `payload` is not a non-null object, if `receipt` is provided but
+   *   is not an object, or if `payload` cannot be serialized to JSON.
+   */
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
     if (payload === null || payload === undefined || typeof payload !== "object" || Array.isArray(payload)) {
       throw new TypeError("[X402MultisigEscrow] processOperation requires a non-null object payload");
@@ -60,6 +90,12 @@ export class X402MultisigEscrow {
     return record;
   }
 
+  /**
+   * Look up a previously processed operation by its generated id.
+   *
+   * @param id - The operation id (e.g. `op_<hex>`). Empty or non-string values return `undefined`.
+   * @returns The matching {@link ExecutionRecord}, or `undefined` if no record exists.
+   */
   public getRecord(id: string): ExecutionRecord | undefined {
     if (typeof id !== "string" || id.length === 0) {
       return undefined;
@@ -67,6 +103,12 @@ export class X402MultisigEscrow {
     return this.records.get(id);
   }
 
+  /**
+   * Compute aggregate counts across all stored execution records.
+   *
+   * @returns An object containing `totalRecords` (all stored records) and
+   *   `verifiedCount` (records whose status is `VERIFIED`).
+   */
   public getStats(): { totalRecords: number; verifiedCount: number } {
     let verified = 0;
     for (const rec of this.records.values()) {
