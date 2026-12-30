@@ -37,6 +37,43 @@ export class X402MultisigEscrow {
   }
 
   /**
+   * Assert that a value is a non-null, non-array object.
+   *
+   * @param value - The value to validate.
+   * @param message - Error message used when validation fails.
+   * @throws {TypeError} If `value` is not a non-null, non-array object.
+   */
+  private assertPlainObject(value: unknown, message: string): asserts value is Record<string, unknown> {
+    if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) {
+      throw new TypeError(message);
+    }
+  }
+
+  /**
+   * Serialize an operation payload to JSON, converting serialization failures into a TypeError.
+   *
+   * @param payload - The payload to serialize.
+   * @returns The JSON string representation of `payload`.
+   * @throws {TypeError} If `payload` cannot be serialized to JSON.
+   */
+  private serializePayload(payload: Record<string, unknown>): string {
+    let payloadStr: string;
+    try {
+      payloadStr = JSON.stringify(payload);
+    } catch (err) {
+      throw new TypeError(
+        `[X402MultisigEscrow] payload is not serializable: ${(err as Error).message}`
+      );
+    }
+
+    if (typeof payloadStr !== "string") {
+      throw new TypeError("[X402MultisigEscrow] payload could not be serialized to JSON");
+    }
+
+    return payloadStr;
+  }
+
+  /**
    * Process an operation payload and persist the resulting execution record.
    *
    * The payload is serialized to JSON and hashed with SHA-256 to produce a stable
@@ -51,29 +88,19 @@ export class X402MultisigEscrow {
    *   is not an object, or if `payload` cannot be serialized to JSON.
    */
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
-    if (payload === null || payload === undefined || typeof payload !== "object" || Array.isArray(payload)) {
-      throw new TypeError("[X402MultisigEscrow] processOperation requires a non-null object payload");
-    }
+    this.assertPlainObject(
+      payload,
+      "[X402MultisigEscrow] processOperation requires a non-null object payload"
+    );
 
-    if (
-      receipt !== undefined &&
-      (receipt === null || typeof receipt !== "object" || Array.isArray(receipt))
-    ) {
-      throw new TypeError("[X402MultisigEscrow] receipt must be an object when provided");
-    }
-
-    let payloadStr: string;
-    try {
-      payloadStr = JSON.stringify(payload);
-    } catch (err) {
-      throw new TypeError(
-        `[X402MultisigEscrow] payload is not serializable: ${(err as Error).message}`
+    if (receipt !== undefined) {
+      this.assertPlainObject(
+        receipt,
+        "[X402MultisigEscrow] receipt must be an object when provided"
       );
     }
 
-    if (typeof payloadStr !== "string") {
-      throw new TypeError("[X402MultisigEscrow] payload could not be serialized to JSON");
-    }
+    const payloadStr = this.serializePayload(payload);
 
     const id = `op_${crypto.randomBytes(8).toString("hex")}`;
     const digest = crypto.createHash("sha256").update(payloadStr).digest("hex");
