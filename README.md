@@ -39,6 +39,15 @@
 [ X402MultisigEscrow Verified Execution & State Anchor ]
 ```
 
+### x402 Handshake, Step by Step
+
+1. **Challenge** — The gateway responds to an unpaid request with `402 Payment Required` and a `WWW-Authenticate: x402 ...` header describing the amount, asset, and settlement address.
+2. **Sign** — The client builds a receipt for that challenge and signs it with its Kite Chain key, producing the value sent in `X-Payment-Receipt`.
+3. **Verify** — On retry, the gateway validates the signature, checks the receipt against the outstanding challenge (amount, address, nonce, and expiry), and only then executes the operation.
+4. **Anchor** — A `payloadDigest` is returned so the caller can independently confirm the executed payload matches what was paid for.
+
+Requests with a missing, malformed, expired, or already-consumed receipt are rejected before any state transition occurs.
+
 ---
 
 ## 📦 Installation
@@ -79,6 +88,36 @@ const result = engine.processOperation({
 });
 
 console.log("Execution Digest:", result.payloadDigest);
+```
+
+### Configuration Reference
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `agentId` | `string` | Stable identifier for this worker; used to scope receipts and escrow state. |
+| `accountAddress` | `string` | Kite Chain address that receives settlements and signs receipts. |
+| `rpcEndpoint` | `string` | JSON-RPC URL for the target network (`https://rpc-testnet.gokite.ai` for testnet `2368`). |
+| `settlementThreshold` | `bigint` | Minimum amount (in base units) that must be escrowed before a milestone can be released. |
+| `timeoutMs` | `number` | Upper bound on how long a single operation may remain pending before it is abandoned. |
+
+The private key passed as the second constructor argument must belong to `accountAddress`; mismatches are rejected during `initialize()`.
+
+### Verifying a Receipt Manually
+
+```typescript
+import { X402PaymentHandler } from "@linearnouri/kite-x402-multisig-escrow";
+
+const handler = new X402PaymentHandler(config);
+
+// Re-check a receipt before trusting a downstream digest.
+const verified = await handler.verifyReceipt(
+  request.headers["x-payment-receipt"],
+  config.accountAddress
+);
+
+if (!verified.ok) {
+  throw new Error(`Receipt rejected: ${verified.reason}`);
+}
 ```
 
 ---
