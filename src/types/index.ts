@@ -40,6 +40,24 @@ export interface ExecutionRecord {
   receipt?: X402Receipt;
 }
 
+function hasNonce(nonce: string): boolean {
+  return typeof nonce === "string" && nonce.trim().length > 0;
+}
+
+function assertValidExpiry(expiry: number, nowSeconds: number): void {
+  if (!Number.isInteger(expiry) || expiry <= 0) {
+    throw new Error(
+      `Invalid X402 payment expiry: expected positive integer seconds, got ${expiry}`
+    );
+  }
+
+  if (expiry <= nowSeconds) {
+    throw new Error(
+      `X402 payment requirement expired at ${expiry} (now=${nowSeconds})`
+    );
+  }
+}
+
 /**
  * Runtime guard for X402 payment requirements.
  *
@@ -50,23 +68,13 @@ export function assertValidPaymentRequirement(
   req: X402PaymentRequirement,
   nowSeconds: number = Math.floor(Date.now() / 1000)
 ): void {
-  if (!Number.isInteger(req.expiry) || req.expiry <= 0) {
-    throw new Error(
-      `Invalid X402 payment expiry: expected positive integer seconds, got ${req.expiry}`
-    );
-  }
-
-  if (req.expiry <= nowSeconds) {
-    throw new Error(
-      `X402 payment requirement expired at ${req.expiry} (now=${nowSeconds})`
-    );
-  }
+  assertValidExpiry(req.expiry, nowSeconds);
 
   if (req.amount <= 0n) {
     throw new Error(`Invalid X402 payment amount: ${req.amount.toString()}`);
   }
 
-  if (!req.nonce || req.nonce.trim().length === 0) {
+  if (!hasNonce(req.nonce)) {
     throw new Error("X402 payment requirement is missing a nonce");
   }
 }
