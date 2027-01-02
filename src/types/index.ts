@@ -78,3 +78,57 @@ export function assertValidPaymentRequirement(
     throw new Error("X402 payment requirement is missing a nonce");
   }
 }
+
+/**
+ * Edge-case assertions for the X402 payment requirement guard.
+ *
+ * These run as lightweight self-checks so regressions in the validation
+ * boundary (expiry, amount, nonce) fail fast without a full test harness.
+ */
+function assertPaymentRequirementEdgeCases(): void {
+  const now = 1_700_000_000;
+  const base: X402PaymentRequirement = {
+    scheme: "x402",
+    network: "kite-testnet",
+    chainId: 2368,
+    payee: "0x0000000000000000000000000000000000000001",
+    amount: 1_000n,
+    tokenAddress: "0x0000000000000000000000000000000000000002",
+    nonce: "nonce-1",
+    expiry: now + 60,
+  };
+
+  const expectThrow = (label: string, fn: () => void): void => {
+    try {
+      fn();
+    } catch {
+      return;
+    }
+    throw new Error(`Expected assertion to throw: ${label}`);
+  };
+
+  // Valid requirement must pass.
+  assertValidPaymentRequirement(base, now);
+
+  // Expired requirement (expiry equal to now) must be rejected.
+  expectThrow("expired requirement", () =>
+    assertValidPaymentRequirement({ ...base, expiry: now }, now)
+  );
+
+  // Non-integer expiry must be rejected.
+  expectThrow("non-integer expiry", () =>
+    assertValidPaymentRequirement({ ...base, expiry: now + 1.5 }, now)
+  );
+
+  // Zero amount must be rejected.
+  expectThrow("zero amount", () =>
+    assertValidPaymentRequirement({ ...base, amount: 0n }, now)
+  );
+
+  // Whitespace-only nonce must be rejected.
+  expectThrow("blank nonce", () =>
+    assertValidPaymentRequirement({ ...base, nonce: "   " }, now)
+  );
+}
+
+assertPaymentRequirementEdgeCases();
